@@ -60,8 +60,20 @@ The test email form shows the full API response. Look for:
 
 1. **Check if logging is enabled** - Go to Settings > MXRoute Mailer and verify logging is on
 2. **Send a test email** - This creates a log entry
-3. **Check database table** - The table `{prefix}_mxroute_mailer_logs` must exist
-4. **Reactivate the plugin** - This recreates the table if it was dropped
+3. **Check the queue** - Pending emails appear under Tools > MXRoute Queue, not in logs
+4. **Check database table** - The table `{prefix}_mxroute_mailer_logs` must exist
+5. **Reactivate the plugin** - This recreates the table if it was dropped
+
+### Emails Stuck in Queue
+
+**Symptoms**: Emails appear on the Queue page but are never sent.
+
+**Causes and Fixes**:
+
+1. **WP-Cron not running** - Ensure WP-Cron is triggered by an external uptime monitor or page visits
+2. **MXRoute credentials wrong** - Check Settings > MXRoute Mailer for correct server, username, password
+3. **Batch size too small** - Increase batch size under Settings > MXRoute Mailer
+4. **Re-queue failed emails** - Go to Tools > MXRoute Logs, filter by Failed status, and re-queue
 
 ### Plugin Causes White Screen
 
@@ -84,11 +96,11 @@ The test email form shows the full API response. Look for:
 
 ```bash
 # Fix ownership
-sudo chown -R www-data:www-data /srv/www/wordpress/wp-content/plugins/mxroute-mailer/
+sudo chown -R www-data:www-data /path/to/wp-content/plugins/mxroute-mailer/
 
 # Or use git with sudo
-sudo git -C /srv/www/wordpress/wp-content/plugins/mxroute-mailer fetch --all
-sudo git -C /srv/www/wordpress/wp-content/plugins/mxroute-mailer checkout v1.2.4
+sudo git -C /path/to/wp-content/plugins/mxroute-mailer fetch --all
+sudo git -C /path/to/wp-content/plugins/mxroute-mailer checkout v1.2.4
 ```
 
 ### Database Migration Not Running
@@ -143,6 +155,34 @@ define( 'WP_DEBUG_DISPLAY', false );
 ```
 
 Check `/wp-content/debug.log` for errors.
+
+### Enable Plugin Debug Logging
+
+To log MXRoute API requests and responses (without passwords), add to `wp-config.php`:
+
+```php
+define( 'MXROUTE_MAILER_DEBUG', true );
+```
+
+This writes API send attempts and responses to the WordPress debug log. **Never leave this enabled in production** — it adds I/O overhead on every email send.
+
+### Verify Password Decryption
+
+If emails suddenly fail after a plugin update, the stored password may not be decrypting correctly. Test decryption by adding a temporary script in the WordPress root:
+
+```php
+<?php
+require_once 'wp-load.php';
+$pw = get_option( 'mxroute_mailer_password', '' );
+$dec = MXRoute_Crypto::decrypt( $pw );
+echo 'Decrypted: ' . ( $dec !== $pw ? 'YES' : 'NO (raw value returned)' ) . "\n";
+echo 'Length: ' . strlen( $dec ) . "\n";
+```
+
+**Key indicators:**
+- If decryption fails (returns raw value), the password is stored as plaintext or the encryption key changed
+- If the decrypted password looks like a URL or garbage, the wrong value was saved
+- If decryption succeeds but MXRoute rejects it, verify the password against your MXRoute dashboard
 
 ### Check MXRoute API Directly
 
