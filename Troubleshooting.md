@@ -20,7 +20,7 @@
 
 3. **Wrong username**
    - Username is your full MXRoute email address (e.g., `you@mxroute.com`)
-   - Do not enter just the local part unless the domain matches your site URL
+   - Enter the complete address including the domain — it is not derived from your site URL
 
 4. **Password incorrect**
    - Reset your MXRoute password if unsure
@@ -74,10 +74,11 @@ Common failure reasons:
 
 **Causes and Fixes**:
 
-1. **WP-Cron not running** - Ensure WP-Cron is triggered by an external uptime monitor or page visits
-2. **MXRoute credentials wrong** - Check Settings > MXRoute Mailer for correct server, username, password
-3. **Batch size too small** - Increase batch size under Settings > MXRoute Mailer
-4. **Re-queue failed emails** - Go to Tools > MXRoute Logs, filter by Failed status, and re-queue
+1. **WP-Cron not running** - A recurring WP-Cron event checks the queue every 60 seconds. Ensure WP-Cron is triggered by an external uptime monitor or page visits. Without traffic, WP-Cron won't fire.
+2. **Cron events missing** - The plugin registers its events (`mxroute_mailer_process_queue`, `mxroute_write_status_json`, `mxroute_mailer_daily_cleanup`) when the plugin is activated or updated — not on page loads. Check with `wp cron event list | grep mxroute`. If the events are gone (a cleanup plugin or database change removed them), deactivate and reactivate the plugin to re-register them.
+3. **MXRoute credentials wrong** - Check Settings > MXRoute Mailer for correct server, username, password
+4. **Batch size too small** - Increase batch size under Settings > MXRoute Mailer (more emails per 60-second cycle)
+5. **Re-queue failed emails** - Go to Tools > MXRoute Logs, filter by Failed status, and re-queue
 
 ### Emails with Attachments Fail
 
@@ -156,6 +157,75 @@ If you see database errors about missing `reply_to` column:
 4. Activate MXRoute Mailer
 
 This issue is fixed in `v1.2.13` and later releases.
+
+### Multisite: Tables Not Created on New Sites
+
+**Symptoms**: New subsites cannot send email; `wp mxroute logs list` shows errors on a subsite.
+
+**Cause**: The `wp_initialize_site` hook may not fire if the plugin was network-activated after the site was created.
+
+**Fix**:
+
+1. Network-deactivate and then network-activate MXRoute Mailer
+2. This triggers the `wpmu_activate_site` handler, which creates the logs and queue tables for all existing sites
+3. Alternatively, use WP-CLI on the affected site:
+   ```bash
+   wp mxroute settings get server --url=https://affected-subsite.example.com
+   ```
+   If this returns an error, the tables are missing. Re-activating the plugin fixes it.
+
+### Multisite: Cannot Access Settings
+
+**Symptoms**: The MXRoute Mailer menu does not appear under Settings on a subsite.
+
+**Cause**: On multisite, the plugin requires `manage_network_options` capability (super admin). Per-site admins cannot configure MXRoute Mailer.
+
+**Fix**:
+
+- Log in as a Network Admin
+- Go to **Network Admin > Settings > MXRoute Mailer** to configure credentials
+- All subsites share the same MXRoute API credentials
+
+### Multisite: Settings Not Shared Across Sites
+
+**Symptoms**: One subsite sends email successfully but another does not.
+
+**Cause**: MXRoute Mailer stores settings per-site. Each subsite needs its own credentials configured.
+
+**Fix**:
+
+1. Go to **Network Admin > Settings > MXRoute Mailer**
+2. Configure credentials for each subsite that needs to send email
+3. Or use WP-CLI to set credentials per-site:
+   ```bash
+   wp mxroute settings set server chocobo.mxrouting.net --url=https://subsite.example.com
+   wp mxroute settings set username you@example.com --url=https://subsite.example.com
+   wp mxroute settings set password 'your-password' --url=https://subsite.example.com
+   ```
+
+### WP-CLI: "Cannot open" Error
+
+**Symptoms**: `wp mxroute` returns `Error: Cannot open` or similar.
+
+**Cause**: WP-CLI cannot load the CLI class because the plugin is not active or `WP_CLI` is not defined.
+
+**Fix**:
+
+1. Verify WP-CLI is installed: `wp --info`
+2. Verify the plugin is active: `wp plugin status mxroute-mailer`
+3. If using a custom WP-CLI bootstrap, ensure `WP_CLI` is defined before plugins load
+
+### WP-CLI: Password Visible in Output
+
+**Symptoms**: `wp mxroute settings get password` shows encrypted string or plaintext.
+
+**Behavior**: The CLI masks the password output as `***` for security. If you see the raw encrypted value, you are running an older version of the plugin (update to v1.4.0+).
+
+To set the password via CLI:
+
+```bash
+wp mxroute settings set password 'your-new-password'
+```
 
 ## Getting Help
 

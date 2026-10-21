@@ -4,7 +4,7 @@ Route all WordPress email through MXRoute's HTTP API to bypass SMTP port blocks.
 
 ## Overview
 
-MXRoute Mailer is a WordPress plugin that intercepts all emails sent via `wp_mail()` and routes them through MXRoute's HTTPS API (port 443). This solves the common problem of hosting providers blocking outbound SMTP ports (25, 465, 587), which causes WordPress emails to silently fail.
+MXRoute Mailer is a WordPress plugin that intercepts all emails sent via `wp_mail()` and routes them through MXRoute's HTTPS API (port 443) or SMTP — automatically choosing the best transport for each email. This solves the common problem of hosting providers blocking outbound SMTP ports (25, 465, 587), which causes WordPress emails to silently fail.
 
 ## Why Use MXRoute Mailer?
 
@@ -17,15 +17,21 @@ If your hosting provider blocks SMTP ports, standard WordPress email and SMTP pl
 
 ## Features
 
-- **Automatic email routing** - Intercepts `wp_mail()` and sends through MXRoute API
-- **Email queue** - Background processing via WP-Cron with configurable batch size
-- **File attachments** - Full attachment support for all email types
-- **Re-queue feature** - Resend any failed or sent email directly from logs
-- **Email logging** - Full logs with search, filtering, and pagination
+- **Smart-switch transport** - Automatically selects the best transport: API for lightweight emails, SMTP for emails with attachments (creates a copy in your MXRoute sent folder for legal records)
+- **Email queue** - Background processing via a recurring WP-Cron event (every 60 seconds) with configurable batch size (1-50 emails per batch)
+- **Persistent attachment storage** - Temp files are captured to persistent storage before sending; media library and plugin-provided files are referenced by native path/ID
+- **Re-queue feature** - Resend any failed or sent email directly from the logs
+- **Per-email lifecycle history** - Every email records its full timeline: queued, each send attempt with result, transport, and request/response payload, and each re-queue with who performed it — shown as a timeline on the log detail page and in `wp mxroute logs view`
+- **Configurable log retention** - Processed entries (and their stored attachments) are purged after a configurable retention period (default 90 days, `0` = keep forever)
+- **Email logging** - Full logs with search, filtering, and pagination; transport method displayed in both list and detail views
+- **WP-CLI commands** - Manage settings, logs, queue, and send emails from the command line
+- **Multisite support** - Per-site settings and logs, network activate/deactivate, automatic table creation
 - **Reply-To support** - Preserves form sender addresses as Reply-To headers
 - **Test email** - Verify your configuration with a single click
-- **Automatic updates** - Get new versions directly from GitHub
-- **Developer-friendly** - Full CI/CD pipeline, coding standards, comprehensive tests
+- **Dashboard widget** - Queue stats and cron event history table with status icons and pass/fail counts
+- **WP-Cron history tracking** - Every cron event tracked with last run, pass/fail counts, and last 20 runs per hook
+- **Automatic updates** - New versions arrive from the apt server and appear in your WordPress dashboard
+- **Developer-friendly** - Full CI/CD pipeline, coding standards, comprehensive tests (295 tests)
 
 ## Requirements
 
@@ -42,10 +48,10 @@ If your hosting provider blocks SMTP ports, standard WordPress email and SMTP pl
 ## Documentation
 
 - [Installation](https://github.com/richardkentgates/mxroute-mailer/wiki/Installation) - Step-by-step setup guide
-- [Configuration](https://github.com/richardkentgates/mxroute-mailer/wiki/Configuration) - Server settings, credentials, logging
+- [Configuration](https://github.com/richardkentgates/mxroute-mailer/wiki/Configuration) - Server settings, credentials, logging, retention
 - [Troubleshooting](https://github.com/richardkentgates/mxroute-mailer/wiki/Troubleshooting) - Common issues and fixes
-- [Auto-Updates](https://github.com/richardkentgates/mxroute-mailer/wiki/Auto-Updates) - How GitHub-based updates work
-- [Development](https://github.com/richardkentgates/mxroute-mailer/wiki/Development) - Contributing, testing, CI/CD
+- [Auto-Updates](https://github.com/richardkentgates/mxroute-mailer/wiki/Auto-Updates) - How apt-server-based updates work
+- [Development](https://github.com/richardkentgates/mxroute-mailer/wiki/Development) - WP-CLI command reference, contributing, testing, CI/CD
 
 Repository reference files:
 
@@ -60,4 +66,4 @@ Repository reference files:
 
 ## License
 
-GPL v2 or later - see [LICENSE](LICENSE) for details.
+GPL v2 or later - see [LICENSE](https://github.com/richardkentgates/mxroute-mailer/blob/main/LICENSE) for details.

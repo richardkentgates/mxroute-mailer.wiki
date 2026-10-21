@@ -55,7 +55,8 @@ mxroute-mailer/
 │   ├── class-mxroute-logger.php    # Email logging to database
 │   ├── class-mxroute-queue.php     # Queue CRUD operations
 │   ├── class-mxroute-dashboard.php # AJAX handlers for log management
-│   └── class-mxroute-updater.php   # GitHub-based auto-updater
+│   ├── class-mxroute-updater.php   # Apt-server-based auto-updater
+│   └── class-mxroute-cli.php       # WP-CLI commands: settings, logs, queue, test
 ├── admin/
 │   ├── views/
 │   │   ├── settings.php            # Settings page template
@@ -64,6 +65,10 @@ mxroute-mailer/
 │   │   └── queue.php               # Queue status page template
 │   ├── css/admin.css               # Admin styles
 │   └── js/admin.js                 # Admin scripts
+├── languages/
+│   └── index.php                   # i18n directory (translations go here)
+├── assets/
+│   └── test-attachment.txt         # Persistent test attachment file
 ├── tests/
 │   ├── bootstrap.php               # Test bootstrap with mocks
 │   ├── test-mxroute-mailer.php     # Core mailer tests
@@ -72,7 +77,6 @@ mxroute-mailer/
 │   ├── test-class-dashboard.php    # Dashboard AJAX tests
 │   ├── test-class-queue.php        # Queue and API tests
 │   ├── test-class-crypto.php       # Encryption tests
-│   ├── test-class-updater.php      # Updater tests
 │   ├── test-class-mxroute-api.php  # API client tests
 │   ├── test-edge-cases.php         # Edge case and boundary tests
 │   └── test-coverage-gaps.php      # Coverage gap tests
@@ -86,6 +90,8 @@ mxroute-mailer/
 │   └── CONTRIBUTING.md             # Contribution guidelines
 ├── wiki/                           # GitHub wiki pages (local copies)
 ├── readme.txt                      # WordPress plugin readme
+├── phpcs.xml.dist                  # PHP CodeSniffer configuration
+├── .gitignore                      # Git ignore rules
 ├── LICENSE                         # GPLv2 license
 ├── phpunit.xml                     # PHPUnit configuration
 └── PROMOTION.md                    # Exact promotion workflow directive
@@ -157,7 +163,7 @@ Every human push to `dev` automatically increments the patch version in `mxroute
 - **Security - CodeQL & PHP Vulnerability Scan** - Runs CodeQL analysis and a Semgrep PHP security scan
 - **Build Artifact** - Builds a test zip with a top-level `mxroute-mailer/` folder
 
-### Auto Bump Version (`version-bump.yml`)
+### Auto Bump Version (the `version-bump` job in `ci.yml`)
 
 **Trigger:** Push to `dev`.
 
@@ -182,7 +188,7 @@ Bumps the patch version in `mxroute-mailer.php` and pushes the change back to `d
 - Checks out `origin/main` and creates the release tag
 - Triggers the Release workflow for the new tag
 
-### Release (`release.yml`)
+### Release (`promote-to-main.yml`)
 
 **Trigger:** Push of a `v*` tag, or manual dispatch.
 
@@ -200,6 +206,26 @@ There is no manual version-editing step for patch releases. The pipeline handles
 5. The Release workflow creates the GitHub release with the zip attached.
 
 If you need a minor or major version bump, update the version manually in `mxroute-mailer.php` before pushing to `dev`.
+
+## WP-CLI Commands
+
+The plugin registers `wp mxroute` with these subcommands:
+
+| Command | Description |
+|---------|-------------|
+| `wp mxroute settings get [key]` | Get all settings or a specific setting |
+| `wp mxroute settings set <key> <value>` | Update a setting |
+| `wp mxroute logs list` | List email logs with pagination |
+| `wp mxroute logs view <id>` | View a specific log entry |
+| `wp mxroute logs requeue <id>` | Re-queue a log entry for sending |
+| `wp mxroute logs delete <id>` | Delete a log entry |
+| `wp mxroute logs clear` | Clear all processed logs |
+| `wp mxroute queue list` | List pending queue items |
+| `wp mxroute queue count` | Count pending items |
+| `wp mxroute queue clear` | Clear all pending items |
+| `wp mxroute test <to>` | Send a test email through the queue |
+
+Commands are loaded conditionally via `WP_CLI` constant check. The CLI class is in `includes/class-mxroute-cli.php`.
 
 ## Coding Standards
 
@@ -292,7 +318,32 @@ The test bootstrap mocks WordPress functions to allow testing without a full Wor
 - PHPMailer mock with configurable success port for SMTP smart switch testing
 - `wp_remote_post`, `wp_remote_get` mocks with configurable responses
 - `current_user_can` mock with configurable return value via `$GLOBALS['wp_mock_current_user_can']`
+- `check_ajax_referer` mock with configurable return value via `$GLOBALS['wp_mock_ajax_referer']`
+- `wp_safe_remote_get` mock (delegates to same response as `wp_remote_post`)
 - Constants: `MB_IN_BYTES`, `DAY_IN_SECONDS`, `ABSPATH`, `OBJECT`, `ARRAY_A`, `ARRAY_N`
+- `MXROUTE_MAILER_DEBUG` constant defined in bootstrap for testing debug-gated code paths
+- `MXRoute_Mailer::reset()` resets the singleton so `init_hooks()` re-runs in each test
+- `is_multisite()` mock returns `false` by default
+- `get_sites()` mock returns empty array
+- `switch_to_blog()` and `restore_current_blog()` mocks (no-ops)
+- `plugin_basename` mock returns the plugin's base path
+- `load_plugin_textdomain` mock (no-op)
+
+### MXRouteJSONException
+
+`wp_send_json_success()` and `wp_send_json_error()` throw `MXRouteJSONException` instead of calling `wp_die()`. This allows tests to assert on the JSON response:
+
+```php
+$dashboard = new MXRoute_Dashboard();
+$threw = false;
+try {
+    $dashboard->ajax_delete_log();
+} catch (\MXRouteJSONException $e) {
+    $threw = true;
+    $this->assertTrue($e->response['success']);
+}
+$this->assertTrue($threw, 'Expected MXRouteJSONException to be thrown');
+```
 
 ## Database Migrations
 
